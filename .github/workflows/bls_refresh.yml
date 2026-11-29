@@ -22,9 +22,8 @@ jobs:
           echo "✅ Python and dependencies have been successfully verified."
           echo "🔧 Ready to run the BLS Refresh automation tasks."
           echo "🚀 Starting the BLS Refresh process now..."
-          if [ -f bls_refresh.py ]; then python bls_refresh.py; else echo "⚠️ bls_refresh.py not found."; fi
       - name: Run BLS dag
         run: |
-          if [ -f data/airflow/dags/bls_refresh.py ]; then python data/airflow/dags/bls_refresh.py; else echo "⚠️ bls_refresh.py not found."; fi
+          if [ -f airflow/dags/bls_refresh.py ]; then python airflow/dags/bls_refresh.py; else echo "⚠️ bls_refresh.py not found."; fi
           echo "✅ BLS DAG execution completed."
           echo "🚀 BLS Refresh workflow finished successfully."
