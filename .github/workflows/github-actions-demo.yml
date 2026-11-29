@@ -5,7 +5,7 @@ on:
     - cron: '0 9 * * 1'
   workflow_dispatch:
 jobs:
-  BLS Refresh:
+  bls_refresh:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
