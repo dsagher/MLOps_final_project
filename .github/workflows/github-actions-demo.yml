@@ -1,5 +1,5 @@
-name: BLS Refresh Automation
-run-name: BLS Refresh Automation
+name: BLS Refresh
+run-name: bls_refresh
 on:
   schedule:
     - cron: '0 9 * * 1'
