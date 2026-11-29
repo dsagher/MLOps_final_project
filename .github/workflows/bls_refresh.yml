@@ -24,6 +24,17 @@ jobs:
           echo "🚀 Starting the BLS Refresh process now..."
       - name: Run BLS dag
         run: |
-          if [ -f airflow/dags/bls_refresh.py ]; then python airflow/dags/bls_refresh.py; else echo "⚠️ bls_refresh.py not found."; fi
-          echo "✅ BLS DAG execution completed."
-          echo "🚀 BLS Refresh workflow finished successfully."
+          if [ -f airflow/dags/bls_refresh.py ]; then
+                    python -m airflow.dags.bls_refresh || exit 1
+                    if [ $? -eq 0 ]; then
+                              echo "✅ BLS DAG execution completed."
+                              echo "🚀 BLS Refresh workflow finished successfully."
+                    else
+                              echo "❌ BLS DAG execution failed."
+                              exit 1
+                    fi
+          else
+                    echo "⚠️ bls_refresh.py not found."
+                    exit 1
+          fi
+          echo "✅ BLS Refresh workflow completed."
