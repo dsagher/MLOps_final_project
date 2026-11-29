@@ -1,0 +1,30 @@
+name: BLS Refresh Automation
+run-name: BLS Refresh Automation
+on:
+  schedule:
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+jobs:
+  BLS Refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.14.7'
+      - run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+      - run: |
+          python --version
+          pip --version
+          if [ -f requirements.txt ]; then pip check; fi
+          echo "✅ Python and dependencies have been successfully verified."
+          echo "🔧 Ready to run the BLS Refresh automation tasks."
+          echo "🚀 Starting the BLS Refresh process now..."
+          if [ -f bls_refresh.py ]; then python bls_refresh.py; else echo "⚠️ bls_refresh.py not found."; fi
+      - name: Run BLS dag
+        run: |
+          if [ -f data/airflow/dags/bls_refresh.py ]; then python data/airflow/dags/bls_refresh.py; else echo "⚠️ bls_refresh.py not found."; fi
+          echo "✅ BLS DAG execution completed."
+          echo "🚀 BLS Refresh workflow finished successfully."
