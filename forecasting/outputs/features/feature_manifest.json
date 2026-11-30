@@ -1,0 +1,42 @@
+[
+  {
+    "series_id": "CES0000000001",
+    "feature": "nonfarm_payroll",
+    "transform": "100 * natural log",
+    "reference_month_lag": 2,
+    "training_months_missing_after_transform": 0,
+    "eligible": true
+  },
+  {
+    "series_id": "CES3000000001",
+    "feature": "manufacturing_payroll",
+    "transform": "100 * natural log",
+    "reference_month_lag": 2,
+    "training_months_missing_after_transform": 0,
+    "eligible": true
+  },
+  {
+    "series_id": "LNS11300000",
+    "feature": "participation_rate",
+    "transform": "level",
+    "reference_month_lag": 2,
+    "training_months_missing_after_transform": 0,
+    "eligible": true
+  },
+  {
+    "series_id": "CES0500000002",
+    "feature": "private_weekly_hours",
+    "transform": "level",
+    "reference_month_lag": 2,
+    "training_months_missing_after_transform": 492,
+    "eligible": false
+  },
+  {
+    "series_id": "JTS000000000000000JOL",
+    "feature": "job_openings",
+    "transform": "100 * natural log",
+    "reference_month_lag": 2,
+    "training_months_missing_after_transform": 492,
+    "eligible": false
+  }
+]

@@ -1,0 +1,16 @@
+{
+  "source": "PostgreSQL national_results",
+  "training_months": 492,
+  "monthly_coded_series_in_training": 134,
+  "complete_monthly_series_in_training": 47,
+  "target_min_pct": 3.4,
+  "target_min_month": "1968-09",
+  "target_max_pct": 10.8,
+  "target_max_month": "1982-11",
+  "target_mean_pct": 5.958130081300812,
+  "level_lag_1_autocorrelation": 0.9926095965293179,
+  "change_lag_12_autocorrelation": -0.12286116780485087,
+  "adf_level_p_value": 0.2162036067412732,
+  "adf_change_p_value": 4.558328718532434e-08,
+  "stl_seasonal_strength": 0.0
+}
