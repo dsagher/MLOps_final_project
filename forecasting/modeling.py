@@ -4,6 +4,8 @@ from dataclasses import asdict, dataclass
 from importlib.metadata import version
 import json
 import os
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 import warnings
 
 import joblib
@@ -196,7 +198,9 @@ def plot_test(predictions, selected_name, folder):
     plt.close(figure)
 
 
-def save_model(train, spec, fit, validation_mae, test_forecasts, test):
+def save_model(
+    train, spec, fit, validation_mae=None, test_forecasts=None, test=None, *, output_path=MODEL_FILE,
+):
     payload = {
         "model": fit,
         "model_spec": asdict(spec),
@@ -204,7 +208,7 @@ def save_model(train, spec, fit, validation_mae, test_forecasts, test):
         "training_start": train.index[0].strftime("%Y-%m"),
         "training_end": train.index[-1].strftime("%Y-%m"),
         "forecast_horizon_months": 1,
-        "validation_mae_pp": float(validation_mae),
+        "validation_mae_pp": float(validation_mae) if validation_mae is not None else None,
         "features": [
             {"column": name, "series_id": series_id, "transform": transform, "lag_months": FEATURE_LAG}
             for name in spec.exog
@@ -213,17 +217,19 @@ def save_model(train, spec, fit, validation_mae, test_forecasts, test):
         ],
         "versions": {name: version(name) for name in PACKAGE_NAMES},
     }
-    MODEL_FILE.parent.mkdir(parents=True, exist_ok=True)
-    temporary = MODEL_FILE.with_suffix(".tmp")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=output_path.parent, suffix=".tmp", delete=False) as file:
+        temporary = Path(file.name)
     try:
         joblib.dump(payload, temporary, compress=3)
         reloaded = joblib.load(temporary)["model"]
         if reloaded.nobs != len(train):
             raise ValueError("The saved fit does not contain the expected training sample.")
-        first_month = test.iloc[:1]
-        first_forecast = reloaded.forecast(steps=1, exog=exogenous(first_month, spec))
-        np.testing.assert_allclose(first_forecast, test_forecasts.iloc[:1], rtol=0, atol=1e-9)
-        os.replace(temporary, MODEL_FILE)
+        if test is not None:
+            first_month = test.iloc[:1]
+            first_forecast = reloaded.forecast(steps=1, exog=exogenous(first_month, spec))
+            np.testing.assert_allclose(first_forecast, test_forecasts.iloc[:1], rtol=0, atol=1e-9)
+        os.replace(temporary, output_path)
     finally:
         temporary.unlink(missing_ok=True)
 

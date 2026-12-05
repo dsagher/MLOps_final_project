@@ -1,0 +1,12 @@
+FROM python:3.13-slim
+WORKDIR /app
+
+COPY forecasting/requirements.txt ./forecasting/
+RUN pip install --no-cache-dir -r forecasting/requirements.txt
+
+COPY forecasting/__init__.py forecasting/common.py forecasting/modeling.py forecasting/score.py  ./forecasting/
+COPY forecasting/models_containerized/unemployment.joblib ./forecasting/models_containerized/
+COPY src/__init__.py ./src/
+COPY src/db/connect_db.py ./src/db/
+
+CMD ["python", "-m", "forecasting.score"]

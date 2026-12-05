@@ -4,7 +4,7 @@ The target is the U.S. seasonally adjusted unemployment rate (`LNS14000000`), in
 
 - **Training** covers January 1960 through December 2000 (492 months).
 - **Test** covers January 2001 through December 2010 (120 months).
-- **Reserved for scoring** are 2011–2019 and June 2023–2026. The workflow extracts observations through December 2010, which excludes both scoring windows and the COVID period. November and December 1959 are read for predictor lag history only.
+- **Reserved for scoring** are 2011–2019 and June 2023–December 2026. The development data extraction ends in December 2010. November and December 1959 are read for predictor lag history only. See [Batch scoring with Docker](#batch-scoring-with-docker) to run inference.
 
 ## Run from the project root
 
@@ -69,3 +69,22 @@ print(forecast)
 ```
 
 For a subsequent month, update the result state with `result.extend(observed, exog=the_previous_forecast_row)` after receiving that month's target. The `exog` row passed to `extend` corresponds to the same month as `observed`. A replay from the reloaded model reproduced all 120 saved forecasts, and changing a test observation affected subsequent predictions while leaving its own prediction unchanged.
+
+## Batch scoring with Docker
+
+From the repository root, build the scoring image and run it in PowerShell.
+
+```powershell
+docker build -f forecasting/Dockerfile.score -t unemployment-score:latest .
+
+docker run --rm `
+  --env-file .env `
+  --env DB_HOST=host.docker.internal `
+  unemployment-score
+```
+
+The run command loads the PostgreSQL settings from the root `.env`. The `DB_HOST` override lets the Docker Desktop container reach PostgreSQL running on the Windows host.
+
+[The scorer](score.py) loads [`models_containerized/unemployment.joblib`](models_containerized/unemployment.joblib) and reads unemployment and manufacturing payroll from `national_results`. It writes one-month-ahead forecasts for January 2001 through December 2019 and for June 2023 through the latest observed unemployment month, capped at December 2026. The months from January 2020 through May 2023 are used to advance the model state between output windows.
+
+The scorer creates `national_scores` if needed and stores one row per forecast month. Each row contains `year`, `period` (the BLS month code, such as `M01`), and `predicted_unemployment_pct` (the forecast rate in percent). The primary key is `(year, period)`. A rerun inserts new forecasts and updates changed values. Identical forecasts produce zero inserted or updated rows.
