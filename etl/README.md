@@ -138,6 +138,8 @@ For each of national and state it runs two tasks:
 1. `check_new_<name>_data`: `has_new_bls_data()` from `check_bls.py`. If it returns `False`, the next task is skipped.
 2. `run_main_<name>`: `python -m src.main --path <csv> --series-type <1|2> --latest`.
 
+After `run_main_national`, a third task, `score_unemployment`, runs `python -m score` from `forecasting/`: it reads `national_results` and upserts `national_scores`. It uses the `DB_*` values from the Airflow environment. In the Docker image the scoring code and trained model are baked in and run in their own virtualenv (`FORECAST_PYTHON`), so their pinned numpy/pandas don't clash with Airflow's. Outside Docker it runs with Airflow's own Python, so install `forecasting/requirements.txt` into the same environment. Scoring needs the full national history (back to 2001) in `national_results`, not just `--latest` loads.
+
 The DAG always uses every series in the CSV (no `--series-count`), so each run spends queries
 from the daily limit: one check plus one load per 50 series, per series type.
 
@@ -151,6 +153,56 @@ airflow standalone
 - Start Airflow from `etl/`. The DAG imports `src`, and the query-count path is relative to the working directory.
 - The tasks read `API_KEY` and `DB_*` from `.env` themselves (via `load_dotenv()`), so only `AIRFLOW_HOME` needs to be in the shell.
 - `airflow.cfg`, `airflow.db*`, `logs/` and the generated password file land in `airflow/` and are git-ignored.
+
+### Running Airflow in Docker
+
+`airflow-docker/docker-compose.yaml` runs Airflow on an image built from `Dockerfile.airflow` (build context: the repo root), which bakes in `src/`, `data/inputs/`, the DAG, and the `forecasting/` scoring code and model. From `etl/airflow-docker/`:
+
+```bash
+docker compose up -d --build   # rebuild after changing src/, the DAG, or forecasting/
+```
+
+- Put `AIRFLOW_UID`, `API_KEY` and the `DB_*` values in `airflow-docker/.env` (git-ignored). Use `DB_HOST=host.docker.internal` to reach a Postgres on your machine.
+- The UI is at `localhost:8080` (`airflow` / `airflow`). The DAG starts paused.
+- `etl/data/outputs/` is bind-mounted into the containers, so the BLS query counter and run logs are shared with runs on your machine.
+
+### Deploying to Railway
+
+Railway builds `Dockerfile.airflow` from the GitHub repo and runs it as one container. The image's default command is `airflow standalone` (scheduler, dag-processor, triggerer and API server on `LocalExecutor`), so there is no Celery, Redis or compose file. Everything the Dockerfile copies (`etl/`, `forecasting/db.py`, the trained model) must be committed and pushed first.
+
+1. New project, add a **PostgreSQL** service. Airflow's metadata and the BLS tables share this one database; the table names don't collide.
+2. Add a **GitHub repo** service for this repo. Leave Root Directory empty (the build context must be the repo root) and set the variables below.
+3. In Networking, generate a public domain for port `8080`.
+4. Load the national history into the new database, since scoring needs data back to 1959 and `--latest` runs only add the newest point. From your machine, with the Postgres service's public connection URL (`DATABASE_PUBLIC_URL`):
+
+   ```bash
+   pg_dump -Fc --no-owner --no-acl -h localhost -U <user> <database> > bls.dump
+   pg_restore --no-owner --no-acl -d "$DATABASE_PUBLIC_URL" bls.dump
+   ```
+
+   Use a `pg_dump` at least as new as the Railway server (check its major version in the Postgres service), or the restore can fail.
+5. Open the domain, sign in as `admin` with `AIRFLOW_ADMIN_PASSWORD`, and unpause `refresh_bls_data`. Unpausing triggers a first run right away, which spends BLS queries.
+
+Variables on the Airflow service (`${{Postgres.*}}` are Railway reference variables):
+
+| Variable | Value |
+|---|---|
+| `RAILWAY_DOCKERFILE_PATH` | `etl/Dockerfile.airflow` |
+| `PORT` | `8080` |
+| `API_KEY` | your BLS key |
+| `AIRFLOW_ADMIN_PASSWORD` | the UI password for user `admin` (required; the container exits without it) |
+| `AIRFLOW__CORE__FERNET_KEY` | `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
+| `AIRFLOW__API_AUTH__JWT_SECRET` | `openssl rand -hex 32` |
+| `AIRFLOW__CORE__LOAD_EXAMPLES` | `false` |
+| `AIRFLOW__DATABASE__SQL_ALCHEMY_CONN` | `postgresql+psycopg2://${{Postgres.PGUSER}}:${{Postgres.PGPASSWORD}}@${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}` |
+| `DB_DRIVER` | `postgresql+psycopg2` |
+| `DB_USERNAME`, `DB_PASSWORD`, `DB_HOST`, `DB_DATABASE`, `DB_PORT` | `${{Postgres.PGUSER}}`, `${{Postgres.PGPASSWORD}}`, `${{Postgres.PGHOST}}`, `${{Postgres.PGDATABASE}}`, `${{Postgres.PGPORT}}` |
+
+Limits of this setup:
+
+- `SimpleAuthManager` is Airflow's dev-only auth (plaintext password, one `admin` user). Standalone forces it; the password is pinned from the variable so it doesn't change on redeploy. Use a long random value, since the UI is public.
+- No volume is attached: the BLS query counter and task logs reset on each redeploy. The weekly DAG uses a handful of the 500 daily queries, so this only matters if you redeploy after spending most of a day's budget.
+- Retrain, then rebuild: the model is baked into the image, so a new `unemployment.joblib` takes effect only after a push and redeploy.
 
 ## Input CSVs
 

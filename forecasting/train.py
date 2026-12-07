@@ -7,11 +7,18 @@ from dotenv import load_dotenv
 import pandas as pd
 from sqlalchemy import text
 
-from forecasting.common import FEATURE_LAG, PREDICTORS, ROOT, TARGET_ID, TRAIN_DATES, WARMUP_DATES, require_complete
-from forecasting.db import get_engine
-from forecasting.features import build_features
-from forecasting.modeling import MODEL_FILE, ModelSpec, fit_model, save_model
-
+from common import (
+    FEATURE_LAG,
+    PREDICTORS,
+    ROOT,
+    TARGET_ID,
+    TRAIN_DATES,
+    WARMUP_DATES,
+    require_complete,
+)
+from db import get_engine
+from features import build_features
+from modeling import MODEL_FILE, ModelSpec, fit_model, save_model
 
 PAYROLL_ID = "CES3000000001"
 PAYROLL_COLUMN, _ = PREDICTORS[PAYROLL_ID]
@@ -42,8 +49,10 @@ def load_training_observations():
     """)
     params = {"target_id": TARGET_ID, "payroll_id": PAYROLL_ID}
     for bound, month in (
-        ("first_target", first_target), ("last_target", last_target),
-        ("first_payroll", first_payroll), ("last_payroll", last_payroll),
+        ("first_target", first_target),
+        ("last_target", last_target),
+        ("first_payroll", first_payroll),
+        ("last_payroll", last_payroll),
     ):
         params[f"{bound}_year"] = month.year
         params[f"{bound}_period"] = month.strftime("M%m")
@@ -65,12 +74,19 @@ def load_training_observations():
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--output-dir", required=True, type=Path, help="Directory for unemployment.joblib")
+    parser.add_argument(
+        "--output-dir",
+        required=True,
+        type=Path,
+        help="Directory for unemployment.joblib",
+    )
     args = parser.parse_args()
 
     train, _, _ = build_features(load_training_observations())
     if PAYROLL_COLUMN not in train:
-        raise ValueError("Missing or invalid manufacturing payroll observations in the training lag window.")
+        raise ValueError(
+            "Missing or invalid manufacturing payroll observations in the training lag window."
+        )
     require_complete(train)
 
     fit = fit_model(train, SELECTED_MODEL)

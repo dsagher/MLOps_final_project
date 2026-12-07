@@ -14,7 +14,9 @@ TARGET = "unemployment_rate"
 TRAIN_DATES = pd.date_range("1960-01-01", "2000-12-01", freq="MS")
 TEST_DATES = pd.date_range("2001-01-01", "2010-12-01", freq="MS")
 FEATURE_LAG = 2
-WARMUP_DATES = pd.date_range(end=TRAIN_DATES[0] - pd.offsets.MonthBegin(), periods=FEATURE_LAG, freq="MS")
+WARMUP_DATES = pd.date_range(
+    end=TRAIN_DATES[0] - pd.offsets.MonthBegin(), periods=FEATURE_LAG, freq="MS"
+)
 
 # BLS series considered for ARIMAX, with a transform for each series.
 PREDICTORS = {
@@ -30,4 +32,6 @@ def require_complete(frame):
     bad = ~np.isfinite(frame)
     if bad.to_numpy().any():
         locations = bad.stack()
-        raise ValueError(f"Missing or invalid monthly values at {locations[locations].index[:5].tolist()}")
+        raise ValueError(
+            f"Missing or invalid monthly values at {locations[locations].index[:5].tolist()}"
+        )

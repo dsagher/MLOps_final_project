@@ -6,9 +6,19 @@ import matplotlib
 import numpy as np
 import pandas as pd
 
-from forecasting.common import (
-    FEATURE_LAG, OUTPUT, PREDICTORS, RAW_DATA, TARGET, TARGET_ID, TEST_DATES,
-    TEST_FEATURES, TRAIN_DATES, TRAIN_FEATURES, WARMUP_DATES, require_complete,
+from common import (
+    FEATURE_LAG,
+    OUTPUT,
+    PREDICTORS,
+    RAW_DATA,
+    TARGET,
+    TARGET_ID,
+    TEST_DATES,
+    TEST_FEATURES,
+    TRAIN_DATES,
+    TRAIN_FEATURES,
+    WARMUP_DATES,
+    require_complete,
 )
 
 matplotlib.use("Agg")
@@ -24,7 +34,9 @@ def build_features(observations):
     for series_id, (name, transform) in PREDICTORS.items():
         # The row at t can use a BLS reference month no later than t - 2.
         lagged = monthly[series_id].shift(FEATURE_LAG)
-        values = 100 * np.log(lagged.where(lagged > 0)) if transform == "log" else lagged
+        values = (
+            100 * np.log(lagged.where(lagged > 0)) if transform == "log" else lagged
+        )
         missing = int((~np.isfinite(values.loc[TRAIN_DATES])).sum())
         details = {
             "series_id": series_id,
@@ -43,12 +55,18 @@ def build_features(observations):
 def save_training_diagnostics(train, folder):
     # An ARIMAX with d=1 differences both the response and the lagged regressors.
     changes = train.diff().dropna()
-    changes.corr().to_csv(folder / "training_change_correlations.csv", index_label="feature")
+    changes.corr().to_csv(
+        folder / "training_change_correlations.csv", index_label="feature"
+    )
     features = train.columns.drop(TARGET)
     if features.empty:
         return
     figure, axes = plt.subplots(
-        1, len(features), figsize=(4.3 * len(features), 4.1), sharey=True, squeeze=False,
+        1,
+        len(features),
+        figsize=(4.3 * len(features), 4.1),
+        sharey=True,
+        squeeze=False,
         layout="constrained",
     )
     for axis, feature in zip(axes[0], features, strict=True):
@@ -56,7 +74,9 @@ def save_training_diagnostics(train, folder):
         axis.scatter(x, y, s=12, color="#22577a", alpha=0.38, linewidths=0)
         axis.axhline(0, color="0.7", linewidth=0.8)
         axis.axvline(0, color="0.7", linewidth=0.8)
-        label = "Point change" if feature == "participation_rate" else "Log change × 100"
+        label = (
+            "Point change" if feature == "participation_rate" else "Log change × 100"
+        )
         axis.set(
             title=f"{feature.replace('_', ' ').capitalize()} | r = {x.corr(y):.2f}",
             xlabel=f"{label} two months earlier",
@@ -76,7 +96,9 @@ def main():
     require_complete(test)
     train.to_csv(TRAIN_FEATURES, index_label="month")
     test.to_csv(TEST_FEATURES, index_label="month")
-    (folder / "feature_manifest.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    (folder / "feature_manifest.json").write_text(
+        json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
+    )
     save_training_diagnostics(train, folder)
     print(f"Prepared {len(train)} training months and {len(test)} test months.")
     print("Eligible features:", ", ".join(train.columns.drop(TARGET)))

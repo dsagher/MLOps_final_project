@@ -1,0 +1,12 @@
+*
+!etl/src
+!etl/data/inputs
+!etl/airflow/dags
+!forecasting/requirements.txt
+!forecasting/__init__.py
+!forecasting/common.py
+!forecasting/db.py
+!forecasting/modeling.py
+!forecasting/score.py
+!forecasting/models_containerized/unemployment.joblib
+**/__pycache__

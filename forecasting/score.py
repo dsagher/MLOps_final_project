@@ -6,12 +6,11 @@ import pandas as pd
 from dotenv import load_dotenv
 from sqlalchemy import text
 
-from forecasting.common import ROOT, TARGET, TEST_DATES, require_complete
-from forecasting.db import get_engine
-from forecasting.modeling import ModelSpec, rolling_forecasts
+from common import ROOT, TARGET, TEST_DATES, require_complete
+from db import get_engine
+from modeling import ModelSpec, rolling_forecasts
 
-
-MODEL_FILE = ROOT / "models_containerized" / "unemployment.joblib"
+MODEL_FILE = ROOT / "unemployment.joblib"
 PRE_COVID_END = pd.Timestamp("2019-12-01")
 LATER_SCORING_START = pd.Timestamp("2023-06-01")
 SCORING_END = pd.Timestamp("2026-12-01")
@@ -51,8 +50,10 @@ def load_observations(connection, target_id, feature, first_month):
     lag = pd.offsets.MonthBegin(feature["lag_months"])
     params = {"target_id": target_id, "payroll_id": feature["series_id"]}
     for bound, month in (
-        ("target_start", first_month), ("target_end", SCORING_END),
-        ("payroll_start", first_month - lag), ("payroll_end", SCORING_END - lag),
+        ("target_start", first_month),
+        ("target_end", SCORING_END),
+        ("payroll_start", first_month - lag),
+        ("payroll_end", SCORING_END - lag),
     ):
         params[f"{bound}_year"] = month.year
         params[f"{bound}_period"] = month.strftime("M%m")
@@ -66,38 +67,50 @@ def load_observations(connection, target_id, feature, first_month):
 
 def score_observations(observations, bundle, first_month):
     target_id = bundle["target_series_id"]
-    feature, = bundle["features"]
+    (feature,) = bundle["features"]
     lag = feature["lag_months"]
     payroll_id = feature["series_id"]
     payroll_column = feature["column"]
-    months = pd.date_range(first_month - pd.offsets.MonthBegin(lag), SCORING_END, freq="MS")
+    months = pd.date_range(
+        first_month - pd.offsets.MonthBegin(lag), SCORING_END, freq="MS"
+    )
     monthly = observations.pivot(index="month", columns="series_id", values="value")
-    monthly = monthly.reindex(index=months, columns=[target_id, payroll_id]).astype(float)
+    monthly = monthly.reindex(index=months, columns=[target_id, payroll_id]).astype(
+        float
+    )
 
     last_month = monthly[target_id].last_valid_index()
     if last_month is None or last_month < TEST_DATES[-1]:
-        raise ValueError("Unemployment observations must reach the end of the test period.")
+        raise ValueError(
+            "Unemployment observations must reach the end of the test period."
+        )
 
     payroll = monthly[payroll_id].shift(lag)
-    evaluation = pd.DataFrame({
-        TARGET: monthly[target_id],
-        payroll_column: 100 * np.log(payroll.where(payroll > 0)),
-    }).loc[first_month:last_month]
+    evaluation = pd.DataFrame(
+        {
+            TARGET: monthly[target_id],
+            payroll_column: 100 * np.log(payroll.where(payroll > 0)),
+        }
+    ).loc[first_month:last_month]
     require_complete(evaluation[[payroll_column]])
     require_complete(evaluation[[TARGET]].dropna())
 
     # Keep every intervening month in the state filter, including missing unemployment observations.
     spec = ModelSpec(**bundle["model_spec"])
     forecasts = rolling_forecasts(bundle["model"], evaluation, spec)
-    publish = ((forecasts.index >= TEST_DATES[0]) & (forecasts.index <= PRE_COVID_END)) | (
-        forecasts.index >= LATER_SCORING_START
-    )
+    publish = (
+        (forecasts.index >= TEST_DATES[0]) & (forecasts.index <= PRE_COVID_END)
+    ) | (forecasts.index >= LATER_SCORING_START)
     return forecasts.loc[publish]
 
 
 def write_scores(connection, forecasts):
     rows = [
-        {"year": month.year, "period": month.strftime("M%m"), "predicted_unemployment_pct": float(rate)}
+        {
+            "year": month.year,
+            "period": month.strftime("M%m"),
+            "predicted_unemployment_pct": float(rate),
+        }
         for month, rate in forecasts.items()
     ]
     connection.execute(CREATE_SCORES_TABLE)
@@ -106,19 +119,23 @@ def write_scores(connection, forecasts):
 
 def main():
     bundle = joblib.load(MODEL_FILE)
-    feature, = bundle["features"]
+    (feature,) = bundle["features"]
     first_month = pd.Timestamp(bundle["training_end"]) + pd.offsets.MonthBegin()
     load_dotenv(ROOT / ".env")
     engine = get_engine()
     try:
         with engine.begin() as connection:
-            observations = load_observations(connection, bundle["target_series_id"], feature, first_month)
+            observations = load_observations(
+                connection, bundle["target_series_id"], feature, first_month
+            )
             forecasts = score_observations(observations, bundle, first_month)
             changed = write_scores(connection, forecasts)
     finally:
         engine.dispose()
-    print(f"Scored {len(forecasts)} months through {forecasts.index[-1]:%Y-%m}. "
-          f"Inserted or updated {changed} rows in national_scores.")
+    print(
+        f"Scored {len(forecasts)} months through {forecasts.index[-1]:%Y-%m}. "
+        f"Inserted or updated {changed} rows in national_scores."
+    )
 
 
 if __name__ == "__main__":

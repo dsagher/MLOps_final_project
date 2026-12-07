@@ -1,9 +1,9 @@
 FROM python:3.13-slim
 WORKDIR /app
 
-COPY requirements.txt ./forecasting/
-RUN pip install --no-cache-dir -r forecasting/requirements.txt
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
-COPY __init__.py train.py common.py db.py features.py modeling.py ./forecasting/
+COPY __init__.py common.py db.py features.py modeling.py train.py ./
 
-CMD ["python", "-m", "forecasting.train", "--output-dir", "/output"]
+CMD ["python", "-m", "train", "--output-dir", "/output"]

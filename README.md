@@ -7,7 +7,7 @@ Pulls Bureau of Labor Statistics series into PostgreSQL, then forecasts the mont
 | [`etl/`](etl/README.md) | BLS API extract/transform/load into PostgreSQL, plus the Airflow DAG that refreshes it weekly. |
 | [`forecasting/`](forecasting/README.md) | ARIMAX unemployment model: EDA, features, training, and a batch-scoring container that writes `national_scores`. |
 
-The ETL is intended to invoke the forecasting container after a refresh. That wiring is not built yet; the two sides only share the PostgreSQL database.
+The ETL's Airflow image bundles the scoring code and trained model and runs scoring after each national refresh; the two sides share the PostgreSQL database.
 
 ```
 .

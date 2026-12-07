@@ -1,0 +1,31 @@
+FROM apache/airflow:3.4.0
+
+# Scoring pins its own numpy/pandas/statsmodels, so it gets a venv separate from Airflow's packages.
+COPY forecasting/requirements.txt /tmp/forecasting-requirements.txt
+RUN python -m venv /home/airflow/forecasting-venv \
+    && /home/airflow/forecasting-venv/bin/pip install --no-cache-dir -r /tmp/forecasting-requirements.txt
+
+ENV PYTHONPATH=/opt/airflow \
+    ETL_ROOT=/opt/airflow \
+    FORECAST_ROOT=/opt/airflow/forecasting \
+    FORECAST_PYTHON=/home/airflow/forecasting-venv/bin/python
+
+# Compose runs as ${AIRFLOW_UID}:0, which may not be the airflow user, so group 0 needs write access to data/.
+RUN mkdir -p /opt/airflow/data/inputs /opt/airflow/data/outputs \
+    && chmod -R g+rwX /opt/airflow/data
+
+# Build context is the repo root (see airflow-docker/docker-compose.yaml); Dockerfile.airflow.dockerignore allowlists these paths.
+COPY --chown=airflow:0 etl/src/ /opt/airflow/src/
+COPY --chown=airflow:0 etl/data/inputs/ /opt/airflow/data/inputs/
+COPY --chown=airflow:0 etl/airflow/dags/ /opt/airflow/dags/
+COPY --chown=airflow:0 forecasting/__init__.py forecasting/common.py forecasting/db.py forecasting/modeling.py forecasting/score.py /opt/airflow/forecasting/
+COPY --chown=airflow:0 forecasting/models_containerized/unemployment.joblib /opt/airflow/forecasting/
+
+# COPY keeps host modes (a 0600 file on the host stays 0600), and a ${AIRFLOW_UID}:0 user can only read via group 0.
+RUN find /opt/airflow/src /opt/airflow/data/inputs /opt/airflow/dags /opt/airflow/forecasting \
+    \( -type f ! -perm -g=r -exec chmod g+r {} + \) -o \( -type d ! -perm -g=rx -exec chmod g+rx {} + \)
+
+# Default for a single-container deploy (Railway). Compose overrides it with a command per service.
+# standalone runs scheduler, dag-processor and api-server on LocalExecutor; it forces SimpleAuthManager,
+# whose passwords come from this file, so the admin password is pinned from AIRFLOW_ADMIN_PASSWORD (required).
+CMD ["bash", "-c", "python -c 'import json,os;print(json.dumps({\"admin\":os.environ[\"AIRFLOW_ADMIN_PASSWORD\"]}))' > /tmp/airflow_passwords.json && AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE=/tmp/airflow_passwords.json exec airflow standalone"]
