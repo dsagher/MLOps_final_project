@@ -173,14 +173,24 @@ Railway builds `Dockerfile.airflow` from the GitHub repo and runs it as one cont
 1. New project, add a **PostgreSQL** service. Airflow's metadata and the BLS tables share this one database; the table names don't collide.
 2. Add a **GitHub repo** service for this repo. Leave Root Directory empty (the build context must be the repo root) and set the variables below.
 3. In Networking, generate a public domain for port `8080`.
-4. Load the national history into the new database, since scoring needs data back to 1959 and `--latest` runs only add the newest point. From your machine, with the Postgres service's public connection URL (`DATABASE_PUBLIC_URL`):
+4. Load the national history into the new database. Scoring needs `national_results` from late 2000 onward (1959 is only needed to retrain), and `--latest` runs add just the newest point. Either:
 
-   ```bash
-   pg_dump -Fc --no-owner --no-acl -h localhost -U <user> <database> > bls.dump
-   pg_restore --no-owner --no-acl -d "$DATABASE_PUBLIC_URL" bls.dump
-   ```
+   - **Copy your local database.** Postgres is not HTTP, so its only public endpoint is a TCP proxy to port `5432`: on the Postgres service, Settings, Networking, TCP Proxy, enter `5432` and add it. Railway then shows a `<name>.proxy.rlwy.net:<port>` address, and `DATABASE_PUBLIC_URL` (Variables tab) becomes the URL through it. Copy that value, with the real host and password and no `${{ }}`, and run from your machine:
 
-   Use a `pg_dump` at least as new as the Railway server (check its major version in the Postgres service), or the restore can fail.
+     ```bash
+     pg_dump -Fc --no-owner --no-acl -h localhost -U <user> <database> > bls.dump
+     pg_restore --no-owner --no-acl -d '<DATABASE_PUBLIC_URL value>' bls.dump
+     ```
+
+     Use a `pg_dump` at least as new as the Railway server, or the restore can fail. Remove the TCP proxy afterwards; the Airflow service reaches Postgres over Railway's private network and never needs it.
+   - **Or load from inside the Airflow container** (no proxy). The DB variables are already set there, so with the Railway CLI linked to the project, `railway ssh` into the Airflow service and run, from `/opt/airflow`, one call per 20-year window (the CLI rejects longer ranges). This is 7 BLS queries per window for the 324 national series:
+
+     ```bash
+     python -m src.main --path data/inputs/national_series.csv --series-type 1 --start-year 2000 --end-year 2019
+     python -m src.main --path data/inputs/national_series.csv --series-type 1 --start-year 2020 --end-year 2026
+     ```
+
+     State history works the same way with `state_series.csv` and `--series-type 2`, but it is 27 queries per window and scoring doesn't use it.
 5. Open the domain, sign in as `admin` with `AIRFLOW_ADMIN_PASSWORD`, and unpause `refresh_bls_data`. Unpausing triggers a first run right away, which spends BLS queries.
 
 Variables on the Airflow service (`${{Postgres.*}}` are Railway reference variables):
