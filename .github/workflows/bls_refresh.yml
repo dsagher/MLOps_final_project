@@ -7,6 +7,9 @@ on:
 jobs:
   bls_refresh:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: etl
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

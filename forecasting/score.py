@@ -7,8 +7,8 @@ from dotenv import load_dotenv
 from sqlalchemy import text
 
 from forecasting.common import ROOT, TARGET, TEST_DATES, require_complete
+from forecasting.db import get_engine
 from forecasting.modeling import ModelSpec, rolling_forecasts
-from src.db.connect_db import get_engine
 
 
 MODEL_FILE = ROOT / "models_containerized" / "unemployment.joblib"
@@ -108,7 +108,7 @@ def main():
     bundle = joblib.load(MODEL_FILE)
     feature, = bundle["features"]
     first_month = pd.Timestamp(bundle["training_end"]) + pd.offsets.MonthBegin()
-    load_dotenv(ROOT.parent / ".env")
+    load_dotenv(ROOT / ".env")
     engine = get_engine()
     try:
         with engine.begin() as connection:

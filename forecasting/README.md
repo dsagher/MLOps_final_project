@@ -8,7 +8,7 @@ The target is the U.S. seasonally adjusted unemployment rate (`LNS14000000`), in
 
 ## Run from the project root
 
-Use the existing PostgreSQL settings in the root `.env` and the project's virtual environment. The DB driver, SQLAlchemy, and python-dotenv come from the root requirements.
+Put the PostgreSQL settings in `forecasting/.env` (copy `forecasting/.env.example`) and use the project's virtual environment. The package is self-contained: its dependencies, including the DB driver, SQLAlchemy, and python-dotenv, are all in `forecasting/requirements.txt`.
 
 ```powershell
 & .\venv\Scripts\python.exe -m pip install -r forecasting/requirements.txt
@@ -75,15 +75,15 @@ For a subsequent month, update the result state with `result.extend(observed, ex
 From the repository root, build the scoring image and run it in PowerShell.
 
 ```powershell
-docker build -f forecasting/Dockerfile.score -t unemployment-score:latest .
+docker build -f forecasting/Dockerfile.score -t unemployment-score:latest forecasting
 
 docker run --rm `
-  --env-file .env `
+  --env-file forecasting/.env `
   --env DB_HOST=host.docker.internal `
   unemployment-score
 ```
 
-The run command loads the PostgreSQL settings from the root `.env`. The `DB_HOST` override lets the Docker Desktop container reach PostgreSQL running on the Windows host.
+The build context is `forecasting/`, so the image needs nothing from `etl/`. The run command loads the PostgreSQL settings from `forecasting/.env`. The `DB_HOST` override lets the Docker Desktop container reach PostgreSQL running on the Windows host.
 
 [The scorer](score.py) loads [`models_containerized/unemployment.joblib`](models_containerized/unemployment.joblib) and reads unemployment and manufacturing payroll from `national_results`. It writes one-month-ahead forecasts for January 2001 through December 2019 and for June 2023 through the latest observed unemployment month, capped at December 2026. The months from January 2020 through May 2023 are used to advance the model state between output windows.
 

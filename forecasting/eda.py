@@ -14,14 +14,14 @@ from forecasting.common import (
     DATA, OUTPUT, PREDICTORS, RAW_DATA, ROOT, TARGET_ID, TEST_DATES, TRAIN_DATES,
     WARMUP_DATES, require_complete,
 )
-from src.db.connect_db import get_engine
+from forecasting.db import get_engine
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 
 def load_observations():
-    load_dotenv(ROOT.parent / ".env")
+    load_dotenv(ROOT / ".env")
     start = TRAIN_DATES[0]
     query = text("""
         SELECT series_id, year, period, value

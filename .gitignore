@@ -14,8 +14,4 @@ __pycache__/
 *.vscode/
 *.env
 *.venv
-data/outputs/
-airflow/airflow.cfg
-airflow/airflow.db*
-airflow/logs
-airflow/simple_auth_manager_passwords.json.generated
+ONE_PAGER.md

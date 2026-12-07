@@ -1,0 +1,5 @@
+data/outputs/
+airflow/airflow.cfg
+airflow/airflow.db*
+airflow/logs
+airflow/simple_auth_manager_passwords.json.generated

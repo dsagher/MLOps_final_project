@@ -8,9 +8,9 @@ import pandas as pd
 from sqlalchemy import text
 
 from forecasting.common import FEATURE_LAG, PREDICTORS, ROOT, TARGET_ID, TRAIN_DATES, WARMUP_DATES, require_complete
+from forecasting.db import get_engine
 from forecasting.features import build_features
 from forecasting.modeling import MODEL_FILE, ModelSpec, fit_model, save_model
-from src.db.connect_db import get_engine
 
 
 PAYROLL_ID = "CES3000000001"
@@ -24,7 +24,7 @@ SELECTED_MODEL = ModelSpec(
 
 
 def load_training_observations():
-    load_dotenv(ROOT.parent / ".env")
+    load_dotenv(ROOT / ".env")
     first_target, last_target = TRAIN_DATES[0], TRAIN_DATES[-1]
     first_payroll = WARMUP_DATES[0]
     last_payroll = last_target - pd.offsets.MonthBegin(FEATURE_LAG)
