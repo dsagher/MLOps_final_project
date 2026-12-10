@@ -13,18 +13,17 @@ from modeling import ModelSpec, rolling_forecasts
 MODEL_FILE = ROOT / "unemployment.joblib"
 PRE_COVID_END = pd.Timestamp("2019-12-01")
 LATER_SCORING_START = pd.Timestamp("2023-06-01")
-SCORING_END = pd.Timestamp("2026-12-01")
+
+LOCK_SCORING = text("SELECT pg_advisory_xact_lock(hashtext('national_scores'))")
 
 OBSERVATIONS = text("""
     SELECT series_id, year, period, value
     FROM national_results
     WHERE period ~ '^M(0[1-9]|1[0-2])$'
       AND (
-        (series_id = :target_id AND (year, period) BETWEEN
-            (:target_start_year, :target_start_period) AND (:target_end_year, :target_end_period))
+        (series_id = :target_id AND (year, period) >= (:target_start_year, :target_start_period))
         OR
-        (series_id = :payroll_id AND (year, period) BETWEEN
-            (:payroll_start_year, :payroll_start_period) AND (:payroll_end_year, :payroll_end_period))
+        (series_id = :payroll_id AND (year, period) >= (:payroll_start_year, :payroll_start_period))
       )
 """)
 
@@ -51,9 +50,7 @@ def load_observations(connection, target_id, feature, first_month):
     params = {"target_id": target_id, "payroll_id": feature["series_id"]}
     for bound, month in (
         ("target_start", first_month),
-        ("target_end", SCORING_END),
         ("payroll_start", first_month - lag),
-        ("payroll_end", SCORING_END - lag),
     ):
         params[f"{bound}_year"] = month.year
         params[f"{bound}_period"] = month.strftime("M%m")
@@ -71,13 +68,8 @@ def score_observations(observations, bundle, first_month):
     lag = feature["lag_months"]
     payroll_id = feature["series_id"]
     payroll_column = feature["column"]
-    months = pd.date_range(
-        first_month - pd.offsets.MonthBegin(lag), SCORING_END, freq="MS"
-    )
     monthly = observations.pivot(index="month", columns="series_id", values="value")
-    monthly = monthly.reindex(index=months, columns=[target_id, payroll_id]).astype(
-        float
-    )
+    monthly = monthly.reindex(columns=[target_id, payroll_id]).astype(float)
 
     last_month = monthly[target_id].last_valid_index()
     if last_month is None or last_month < TEST_DATES[-1]:
@@ -85,17 +77,22 @@ def score_observations(observations, bundle, first_month):
             "Unemployment observations must reach the end of the test period."
         )
 
+    forecast_month = last_month + pd.offsets.MonthBegin()
+    months = pd.date_range(
+        first_month - pd.offsets.MonthBegin(lag), forecast_month, freq="MS"
+    )
+    monthly = monthly.reindex(months)
     payroll = monthly[payroll_id].shift(lag)
     evaluation = pd.DataFrame(
         {
             TARGET: monthly[target_id],
             payroll_column: 100 * np.log(payroll.where(payroll > 0)),
         }
-    ).loc[first_month:last_month]
+    ).loc[first_month:forecast_month]
     require_complete(evaluation[[payroll_column]])
     require_complete(evaluation[[TARGET]].dropna())
 
-    # Keep every intervening month in the state filter, including missing unemployment observations.
+    # Keep gaps in the filter and leave the forecast month's unemployment unobserved.
     spec = ModelSpec(**bundle["model_spec"])
     forecasts = rolling_forecasts(bundle["model"], evaluation, spec)
     publish = (
@@ -125,6 +122,8 @@ def main():
     engine = get_engine()
     try:
         with engine.begin() as connection:
+            # A concurrent run must read observations only after the previous run publishes.
+            connection.execute(LOCK_SCORING)
             observations = load_observations(
                 connection, bundle["target_series_id"], feature, first_month
             )
