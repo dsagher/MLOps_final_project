@@ -15,3 +15,5 @@ __pycache__/
 *.env
 *.venv
 ONE_PAGER.md
+forecasting/scoring_handoff.txt
+data/outputs/
